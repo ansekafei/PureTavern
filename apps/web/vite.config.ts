@@ -12,12 +12,15 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    entries: ['modern.html'],
+    entries: ['modern.html', 'account.html'],
   },
   build: {
     rollupOptions: {
       input: {
         modern: fileURLToPath(new URL('./modern.html', import.meta.url)),
+        // Standalone account page. It must stay outside the legacy upstream tree, which is read-only
+        // and already ships its own /login.html.
+        account: fileURLToPath(new URL('./account.html', import.meta.url)),
       },
     },
   },
