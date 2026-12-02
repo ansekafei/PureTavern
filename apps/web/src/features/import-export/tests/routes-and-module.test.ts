@@ -92,13 +92,18 @@ afterEach(async () => {
 });
 
 describe('M21 routes and module', () => {
-  it('exposes participant, storage and future backend diagnostics', async () => {
+  it('exposes participant, storage and cloud vault diagnostics', async () => {
     const { result } = await createHarness();
     expect(result.diagnostics).toMatchObject({
       storage: { status: 'ready', backend: 'indexeddb' },
       participants: { count: 1, moduleIds: ['settings'] },
       backupTransport: { kind: 'browser-local', opaqueArchiveStorage: true },
-      optionalBackend: { implemented: false, contract: 'BackupTransport' },
+      optionalBackend: {
+        implemented: true,
+        contract: 'cloud-vault',
+        encryption: 'aes-256-gcm',
+        keyDerivation: 'pbkdf2-sha256-600k',
+      },
     });
   });
 
