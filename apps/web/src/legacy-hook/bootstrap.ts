@@ -15,9 +15,16 @@ import { installLegacyFileAccept } from '../platform/runtime/legacy-file-accept'
 import { installFileSaveBridge } from '../platform/runtime/file-save';
 import { installReleaseUpdateCheck } from '../platform/runtime/release-update';
 import { installRuntimeUpdateWatcher } from '../platform/runtime/runtime-update';
+import { installAppGate } from '../platform/runtime/app-gate';
 import { appStorage } from '../platform/storage/app-storage';
 import { initializeStorageSafely } from '../platform/storage/initialize-storage';
 import { storagePersistence } from '../platform/storage/storage-persistence';
+
+// Gate before anything else: no session and no local-mode flag means the legacy app never starts.
+if (installAppGate()) {
+  // Re-export nothing; the gate owns this page now. Keeping the module side-effect-free lets the
+  // account page's "进入" (a plain reload of /) boot the app normally next time.
+} else {
 
 const router = new CompatibilityRouter();
 const nativeFetch = installCompatibilityFetch(router);
@@ -66,3 +73,4 @@ installReleaseUpdateCheck(nativeFetch, APP_VERSION);
 
 document.documentElement.dataset.pureTavernHook = 'installed';
 console.info('[PureTavern Hook] Legacy compatibility runtime installed.');
+}

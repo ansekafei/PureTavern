@@ -13,6 +13,7 @@ import {
   writeSession,
 } from '@/features/accounts/application/session-store';
 import { deriveKeyMaterial } from '@/features/accounts/domain/key-material';
+import { clearLocalMode, isLocalMode } from '@/platform/runtime/app-gate';
 import {
   BackendError,
   type BackendErrorCode,
@@ -50,6 +51,7 @@ let busy = false;
 boot();
 
 function boot(): void {
+  wireLocalMode();
   // WebCrypto only exists in a secure context. Over plain HTTP on a LAN address the browser hides
   // `crypto.subtle`, and the failure would otherwise surface as a mystery error on submit.
   if (globalThis.crypto?.subtle === undefined) {
@@ -107,6 +109,25 @@ function boot(): void {
     event.preventDefault();
     void submit();
   });
+}
+
+/**
+ * "仅前端使用" lands here with the flag already set, so offer a one-click way out of it. Entering
+ * cloud mode clears the flag; the next reload of / boots the full app with the session in place.
+ */
+function wireLocalMode(): void {
+  if (!isLocalMode()) return;
+  subtitle.textContent = '这台设备当前是「仅前端使用」。登录云端账号即可切换过去，数据从下一次同步开始。';
+  const exit = document.createElement('button');
+  exit.type = 'button';
+  exit.id = 'local-exit';
+  exit.className = 'link-button subtle';
+  exit.textContent = '退出仅前端模式';
+  exit.addEventListener('click', () => {
+    clearLocalMode();
+    globalThis.location.replace('/');
+  });
+  forgetButton.insertAdjacentElement('afterend', exit);
 }
 
 function setMode(next: Mode): void {
