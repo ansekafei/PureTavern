@@ -5,14 +5,15 @@ import {
   hasRemembered,
   readRemembered,
   writeRemembered,
-} from '@/features/accounts/application/remember-store';
+} from '@/platform/accounts/remember-store';
 import {
   clearSession,
   isExpired,
   readSession,
   writeSession,
-} from '@/features/accounts/application/session-store';
-import { deriveKeyMaterial } from '@/features/accounts/domain/key-material';
+} from '@/platform/accounts/session-store';
+import { deriveKeyMaterial } from '@/platform/accounts/key-material';
+import { writeKek } from '@/platform/accounts/kek-store';
 import { clearLocalMode, isLocalMode } from '@/platform/runtime/app-gate';
 import {
   BackendError,
@@ -21,7 +22,7 @@ import {
   normalizeBackendUrl,
   probeBackend,
   register,
-} from '@/features/accounts/infrastructure/backend-client';
+} from '@/platform/accounts/backend-client';
 
 type Mode = 'login' | 'register';
 type ProbeState = 'idle' | 'checking' | 'ok' | 'error';
@@ -226,6 +227,9 @@ async function submit(): Promise<void> {
         ? await login(backend, username, material.verifier)
         : await register(backend, username, material.verifier, inviteInput.value.trim());
 
+    // The KEK outlives the login call so the data panel can encrypt without asking again; it lives
+    // in sessionStorage and dies with the tab, same as the token.
+    writeKek(material.kek);
     material.kek.fill(0);
     writeSession(backend, session);
 

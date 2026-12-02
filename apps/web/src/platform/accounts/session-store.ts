@@ -6,7 +6,8 @@
  * from outliving the visit.
  */
 
-import type { AccountSummary, AuthSession } from '../infrastructure/backend-client';
+import type { AccountSummary, AuthSession } from './backend-client';
+import { clearKek } from './kek-store';
 
 const SESSION_KEY = 'pt.auth.session';
 const LAST_BACKEND_KEY = 'pt.auth.last-backend';
@@ -72,6 +73,8 @@ export function writeSession(backend: string, session: AuthSession): StoredSessi
 
 export function clearSession(): void {
   safeRemove('sessionStorage', SESSION_KEY);
+  // The vault key is only meaningful while the session that derived it is alive.
+  clearKek();
 }
 
 export function isExpired(session: StoredSession, now: number = Date.now()): boolean {

@@ -15,6 +15,8 @@ import { registerImportExportLegacyRoutes } from './legacy/register-routes';
 import type { BackupRepository } from './ports/backup-repository';
 import type { BackupTransport } from './ports/backup-transport';
 import { installDataManagementRuntimeBridge } from './runtime-bridge';
+import { CloudSyncService } from './sync/cloud-sync-service';
+import { installCloudSyncRuntimeBridge } from './sync/runtime-bridge';
 import { TauriTavernMigrationService } from './tauri-tavern/application/tauri-tavern-service';
 
 export interface DataManagementRuntimeCapability {
@@ -62,6 +64,9 @@ export function createImportExportFeature(options: ImportExportFeatureOptions = 
       });
       registerImportExportLegacyRoutes(context.router, service, tauriTavern);
       installDataManagementRuntimeBridge(service, tauriTavern);
+      // The cloud vault reuses the archive service rather than owning its own export path, so there
+      // is exactly one place that decides what a snapshot contains.
+      installCloudSyncRuntimeBridge(new CloudSyncService(service));
 
       const participantDiagnostics = {
         get count() {
@@ -89,9 +94,11 @@ export function createImportExportFeature(options: ImportExportFeatureOptions = 
           },
           backupTransport: backupTransport.capabilities,
           optionalBackend: {
-            implemented: false,
-            contract: 'BackupTransport',
+            implemented: true,
+            contract: 'cloud-vault',
             archiveStorage: 'opaque-versioned-zip',
+            encryption: 'aes-256-gcm',
+            keyDerivation: 'pbkdf2-sha256-600k',
           },
         },
       };

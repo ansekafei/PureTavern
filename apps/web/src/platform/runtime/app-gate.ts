@@ -12,7 +12,7 @@
  * of the loaded app and no back-button weirdness.
  */
 
-import { readSession } from '@/features/accounts/application/session-store';
+import { readSession } from '@/platform/accounts/session-store';
 
 const LOCAL_MODE_KEY = 'pt.local-mode';
 

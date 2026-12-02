@@ -227,3 +227,16 @@
 .ptdm-hidden {
   display: none !important;
 }
+
+/* 云端同步：与本地恢复点同构，只是多一条加密说明 */
+.ptdm-cloud-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  color: var(--ptdm-muted, inherit);
+}
+
+.ptdm-cloud-list .ptdm-backup-row {
+  align-items: center;
+}

@@ -384,6 +384,158 @@ function renderBackups() {
   if (!list.children.length) list.textContent = '暂无本地恢复点。';
 }
 
+/**
+ * 云端同步。真正的加密与网络都在特性模块里（features/import-export/sync），这里只负责把
+ * 结果画出来——面板是纯 JS，跨不过类型边界，所以只认 __PURE_TAVERN_SYNC__ 这一个口子。
+ */
+function cloudBridge() {
+  return globalThis.__PURE_TAVERN_SYNC__ || null;
+}
+
+function showCloudReport(text) {
+  const target = document.querySelector('#ptdm-cloud-report');
+  if (!target) return;
+  target.classList.remove('ptdm-hidden');
+  target.textContent = typeof text === 'string' ? text : JSON.stringify(text, null, 2);
+}
+
+function hideCloudReport() {
+  document.querySelector('#ptdm-cloud-report')?.classList.add('ptdm-hidden');
+}
+
+function renderCloudStatus(status) {
+  const target = document.querySelector('#ptdm-cloud-status');
+  if (!target) return;
+  if (!status.signedIn) {
+    target.textContent = '未登录：云端同步要先在登录页登录（同一标签页）。仅前端模式下没有后端，也无法同步。';
+    return;
+  }
+  const parts = [`已连接：${status.backend}`, `账号：${status.username}`];
+  if (status.locked) parts.push('密钥未解锁：请重新登录一次，或刷新页面后重新登录');
+  target.textContent = parts.join(' · ');
+}
+
+function renderCloudSnapshots(snapshots) {
+  const list = document.querySelector('#ptdm-cloud-list');
+  if (!list) return;
+  list.replaceChildren();
+  for (const snapshot of snapshots) {
+    const row = document.createElement('div');
+    row.className = 'ptdm-backup-row';
+    const info = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = snapshot.label;
+    const meta = document.createElement('div');
+    meta.className = 'ptdm-module-meta';
+    meta.textContent = `${new Date(snapshot.createdAt).toLocaleString()} · ${formatBytes(snapshot.size)} · ${snapshot.moduleIds.length} 个模块 · 校验 ${String(snapshot.sha256).slice(0, 8)}`;
+    info.append(title, meta);
+    const actions = document.createElement('div');
+    actions.className = 'ptdm-toolbar';
+    actions.append(
+      actionButton('从云端恢复', () => pullCloud(snapshot), 'menu_button'),
+      actionButton('删除', () => removeCloud(snapshot), 'menu_button ptdm-danger'),
+    );
+    row.append(info, actions);
+    list.appendChild(row);
+  }
+  if (!list.children.length) list.textContent = '云端还没有快照。';
+}
+
+async function refreshCloud() {
+  const bridge = cloudBridge();
+  if (!bridge) {
+    const target = document.querySelector('#ptdm-cloud-status');
+    if (target) target.textContent = '云端同步模块没有加载，请刷新页面。';
+    return;
+  }
+  const status = bridge.status();
+  renderCloudStatus(status);
+  if (!status.signedIn) {
+    renderCloudSnapshots([]);
+    return;
+  }
+  const result = await bridge.list();
+  if (!result.ok) {
+    showCloudReport(`读取云端列表失败：${result.message}`);
+    renderCloudSnapshots([]);
+    return;
+  }
+  renderCloudSnapshots(result.value);
+}
+
+async function pushCloud() {
+  const bridge = cloudBridge();
+  if (!bridge) return;
+  const button = document.querySelector('#ptdm-cloud-push');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    hideCloudReport();
+    const result = await bridge.push();
+    if (!result.ok) {
+      showCloudReport(`上传失败：${result.message}`);
+      notify('error', result.message);
+      return;
+    }
+    showCloudReport(
+      [`已上传：${result.value.fileName}`, `快照：${result.value.snapshot.label}`, `大小：${formatBytes(result.value.snapshot.size)}`, `校验：${result.value.snapshot.sha256}`].join('\n'),
+    );
+    notify('success', '云端上传完成。');
+    await refreshCloud();
+  } catch (error) {
+    showCloudReport(`上传失败：${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function pullCloud(snapshot) {
+  const bridge = cloudBridge();
+  if (!bridge) return;
+  const strategy = document.querySelector('#ptdm-cloud-strategy')?.value || 'merge';
+  if (
+    !(await confirmAction(
+      `将从云端恢复「${snapshot.label}」（${formatBytes(snapshot.size)}）到本机，模式：${strategy}。\n导入前会自动创建本地恢复点，可以在下面「本地恢复点」里回退。确定继续吗？`,
+      { confirmLabel: '开始恢复' },
+    ))
+  )
+    return;
+  showCloudReport('正在下载并解密…');
+  const result = await bridge.pull(snapshot.id, strategy);
+  if (!result.ok) {
+    showCloudReport(`恢复失败：${result.message}`);
+    notify('error', result.message);
+    return;
+  }
+  showCloudReport(result.value.report);
+  notify('success', '云端数据已导入，页面即将刷新。');
+  await refreshCloud();
+  setTimeout(() => location.reload(), 800);
+}
+
+async function removeCloud(snapshot) {
+  const bridge = cloudBridge();
+  if (!bridge) return;
+  if (!(await confirmAction(`删除云端快照「${snapshot.label}」？本机数据不受影响。`, { confirmLabel: '删除', danger: true })))
+    return;
+  const result = await bridge.remove(snapshot.id);
+  if (!result.ok) {
+    notify('error', result.message);
+    return;
+  }
+  notify('success', '已删除云端快照。');
+  await refreshCloud();
+}
+
+function bindCloudSection(dialog) {
+  dialog.querySelector('#ptdm-cloud-push')?.addEventListener('click', () => void pushCloud());
+  dialog.querySelector('#ptdm-cloud-refresh')?.addEventListener('click', () => {
+    hideCloudReport();
+    void refreshCloud().catch((error) => showCloudReport(`刷新失败：${error.message}`));
+  });
+  void refreshCloud().catch((error) => showCloudReport(`读取失败：${error.message}`));
+}
+
 function actionButton(label, handler, className = 'menu_button') {
   const button = document.createElement('button');
   button.type = 'button';
@@ -917,6 +1069,13 @@ function createUi() {
         <div class="ptdm-toolbar ptdm-interop-row"><input id="ptdm-tt-import-file" class="ptdm-hidden" type="file" accept=".zip,application/zip,application/x-zip-compressed"><label for="ptdm-tt-import-file" class="menu_button ptdm-file-picker">导入 TauriTavern 数据</label><span id="ptdm-tt-import-file-name" class="ptdm-muted" title="尚未选择文件">尚未选择文件</span><label class="ptdm-strategy-control" for="ptdm-tt-strategy"><span>导入模式</span><select id="ptdm-tt-strategy" aria-label="TauriTavern 导入模式">${strategyOptions()}</select></label><button id="ptdm-tt-import-confirm" class="menu_button" disabled>执行 TauriTavern 导入</button></div><div class="ptdm-muted">接受 TauriTavern / SillyTavern 导出的数据包，可独立选择冲突处理模式；导入前会自动创建恢复点。</div><pre id="ptdm-tt-preview" class="ptdm-report ptdm-hidden"></pre>
         <pre id="ptdm-report" class="ptdm-report ptdm-hidden"></pre></section>
       <section class="ptdm-section"><h3>本地恢复点</h3><div id="ptdm-backups"></div></section>
+      <section class="ptdm-section"><h3>云端同步（加密，存 R2）</h3>
+        <div id="ptdm-cloud-status" class="ptdm-muted">正在读取登录状态…</div>
+        <div class="ptdm-toolbar"><button id="ptdm-cloud-push" class="menu_button">立即上传当前数据</button><button id="ptdm-cloud-refresh" class="menu_button">刷新列表</button><label class="ptdm-strategy-control" for="ptdm-cloud-strategy"><span>恢复模式</span><select id="ptdm-cloud-strategy" aria-label="云端恢复模式">${strategyOptions()}</select></label></div>
+        <div class="ptdm-muted">上传前会在本地创建恢复点；数据包在浏览器里加密后才离开设备，后端只存密文。</div>
+        <div id="ptdm-cloud-list" class="ptdm-cloud-list"></div>
+        <pre id="ptdm-cloud-report" class="ptdm-report ptdm-hidden"></pre>
+      </section>
     </div>`;
   document.body.appendChild(dialog);
 
@@ -929,6 +1088,7 @@ function createUi() {
     }
   });
   dialog.querySelector('#ptdm-close').addEventListener('click', () => dialog.close());
+  bindCloudSection(dialog);
   dialog.addEventListener('close', () => {
     state.importAbort?.abort();
     state.ttImportAbort?.abort();
