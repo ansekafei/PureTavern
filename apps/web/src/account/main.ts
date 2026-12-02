@@ -239,7 +239,16 @@ async function submit(): Promise<void> {
     globalThis.location.replace(nextPath());
   } catch (error) {
     setBusy(false);
-    showError(describe(error));
+    // The server answers "invalid-credentials" for an unknown username on purpose (no account
+    // enumeration). On a freshly deployed backend that is almost always "you never registered yet",
+    // so say it out loud instead of leaving the user to guess.
+    const hint =
+      mode === 'login' && error instanceof BackendError && error.code === 'invalid-credentials'
+        ? '\n如果这个后端刚部署、还没有任何账号，点下面那行去注册——第一个账号不需要邀请码。'
+        : '';
+    showError(`${describe(error)}${hint}`);
+    if (hint !== '') modeToggle.classList.add('nudge');
+    else modeToggle.classList.remove('nudge');
     if (error instanceof BackendError && error.code === 'invite-required') {
       inviteInput.focus();
     }

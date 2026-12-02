@@ -216,6 +216,7 @@ input::placeholder {
 }
 
 .error {
+  white-space: pre-line;
   margin: 0 0 14px;
   padding: 9px 11px;
   border: 1px solid #503036;
@@ -243,6 +244,11 @@ input::placeholder {
 
 .link-button.subtle {
   color: #6b7280;
+}
+
+.link-button.nudge {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .legal {
